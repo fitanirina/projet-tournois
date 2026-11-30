@@ -1,0 +1,185 @@
+Projet 1:
+
+CREATE TABLE IF NOT EXISTS tournament (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    sport VARCHAR(80) NOT NULL,
+    type VARCHAR(20) NOT NULL CHECK (type IN ('CHAMPIONNAT', 'KO')),
+    location VARCHAR(150) NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    match_duration_minutes INTEGER NOT NULL CHECK (match_duration_minutes > 0),
+    available_fields INTEGER NOT NULL CHECK (available_fields > 0)
+);
+
+CREATE TABLE IF NOT EXISTS team (
+    id SERIAL PRIMARY KEY,
+    tournament_id INTEGER NOT NULL REFERENCES tournament(id) ON DELETE CASCADE,
+    name VARCHAR(120) NOT NULL,
+    logo_url TEXT,
+    contact VARCHAR(120)
+);
+
+CREATE TABLE IF NOT EXISTS match_schedule (
+    id SERIAL PRIMARY KEY,
+    tournament_id INTEGER NOT NULL REFERENCES tournament(id) ON DELETE CASCADE,
+    home_team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE,
+    away_team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE,
+    home_score INTEGER,
+    away_score INTEGER,
+    stage VARCHAR(50) NOT NULL,
+    scheduled_at TIMESTAMP NOT NULL,
+    field_number INTEGER NOT NULL CHECK (field_number > 0),
+    CHECK (home_team_id <> away_team_id),
+    CHECK (home_score IS NULL OR home_score >= 0),
+    CHECK (away_score IS NULL OR away_score >= 0)
+);
+
+Match :
+String sql = "INSERT INTO match_schedule(tournament_id, home_team_id, away_team_id, home_score, away_score, stage, scheduled_at, field_number) " +
+                "VALUES(?, ?, ?, ?, ?, ?, ?, ?)";
+Team :
+String sql = "INSERT INTO team(tournament_id, name, logo_url, contact) VALUES(?, ?, ?, ?)";
+Tournament :
+        String sql = "INSERT INTO tournament(name, sport, type, location, start_date, end_date, match_duration_minutes, available_fields) " +
+                "VALUES(?, ?, ?, ?, ?, ?, ?, ?)";
+
+Projet 2:
+
+CREATE TABLE IF NOT EXISTS textile_order (
+    id SERIAL PRIMARY KEY,
+    client_name VARCHAR(120) NOT NULL,
+    article_type VARCHAR(120) NOT NULL,
+    quantity INTEGER NOT NULL CHECK (quantity > 0),
+    size_color VARCHAR(120),
+    expected_delivery_date DATE NOT NULL,
+    status VARCHAR(30) NOT NULL CHECK (status IN ('EN_ATTENTE', 'EN_PRODUCTION', 'LIVRE'))
+);
+
+CREATE TABLE IF NOT EXISTS production_step (
+    id SERIAL PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES textile_order(id) ON DELETE CASCADE,
+    step_name VARCHAR(30) NOT NULL CHECK (step_name IN ('COUPE', 'COUTURE', 'FINITION', 'LIVRAISON')),
+    responsible VARCHAR(120),
+    status VARCHAR(20) NOT NULL CHECK (status IN ('PENDING', 'IN_PROGRESS', 'DONE')),
+    started_at TIMESTAMP,
+    ended_at TIMESTAMP,
+    planned_duration_hours INTEGER NOT NULL CHECK (planned_duration_hours > 0),
+    notes TEXT
+);
+
+Order :
+String sql = "INSERT INTO textile_order(client_name, article_type, quantity, size_color, expected_delivery_date, status) " +
+                "VALUES(?, ?, ?, ?, ?, ?)";
+Step:
+        String sql = "INSERT INTO production_step(order_id, step_name, status, planned_duration_hours) VALUES(?, ?, 'PENDING', ?)";
+
+Projet 3:
+
+CREATE TABLE IF NOT EXISTS driver (
+    id SERIAL PRIMARY KEY,
+    full_name VARCHAR(120) NOT NULL,
+    phone VARCHAR(50) NOT NULL,
+    license_number VARCHAR(80) NOT NULL,
+    status VARCHAR(30) NOT NULL CHECK (status IN ('DISPONIBLE', 'EN_COURSE', 'EN_PAUSE', 'INDISPONIBLE'))
+);
+
+CREATE TABLE IF NOT EXISTS vehicle (
+    id SERIAL PRIMARY KEY,
+    brand_model VARCHAR(120) NOT NULL,
+    plate_number VARCHAR(30) UNIQUE NOT NULL,
+    mileage INTEGER NOT NULL CHECK (mileage >= 0),
+    status VARCHAR(30) NOT NULL CHECK (status IN ('DISPONIBLE', 'EN_MISSION', 'MAINTENANCE')),
+    assigned_driver_id INTEGER REFERENCES driver(id)
+);
+
+CREATE TABLE IF NOT EXISTS ride (
+    id SERIAL PRIMARY KEY,
+    pickup VARCHAR(200) NOT NULL,
+    destination VARCHAR(200) NOT NULL,
+    distance_km NUMERIC(10,2) NOT NULL CHECK (distance_km >= 0),
+    wait_minutes INTEGER NOT NULL CHECK (wait_minutes >= 0),
+    extra_fees NUMERIC(10,2) NOT NULL DEFAULT 0,
+    status VARCHAR(30) NOT NULL CHECK (status IN ('EN_ATTENTE', 'ASSIGNEE', 'EN_COURS', 'TERMINEE', 'ANNULEE')),
+    driver_id INTEGER REFERENCES driver(id),
+    vehicle_id INTEGER REFERENCES vehicle(id),
+    total_price NUMERIC(12,2),
+    company_commission NUMERIC(12,2),
+    driver_revenue NUMERIC(12,2),
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+Driver :
+String sql = "INSERT INTO driver(full_name, phone, license_number, status) VALUES(?, ?, ?, ?)";
+Ride :
+String sql = "INSERT INTO ride(pickup, destination, distance_km, wait_minutes, extra_fees, status, driver_id, vehicle_id, total_price, company_commission, driver_revenue) " +
+                "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+vehicle :
+String sql = "INSERT INTO vehicle(brand_model, plate_number, mileage, status, assigned_driver_id) VALUES(?, ?, ?, ?, ?)";
+
+Projet 4:
+
+CREATE TABLE IF NOT EXISTS parking_spot (
+    id SERIAL PRIMARY KEY,
+    code VARCHAR(30) UNIQUE NOT NULL,
+    vip_reserved BOOLEAN NOT NULL DEFAULT FALSE,
+    occupied BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE IF NOT EXISTS reservation (
+    id SERIAL PRIMARY KEY,
+    customer_name VARCHAR(120) NOT NULL,
+    user_type VARCHAR(20) NOT NULL CHECK (user_type IN ('STANDARD', 'ABONNE', 'VIP')),
+    plate_number VARCHAR(30) NOT NULL,
+    spot_id INTEGER NOT NULL REFERENCES parking_spot(id),
+    start_at TIMESTAMP NOT NULL,
+    duration_hours INTEGER NOT NULL CHECK (duration_hours > 0),
+    status VARCHAR(20) NOT NULL CHECK (status IN ('CONFIRMEE', 'ANNULEE'))
+);
+
+CREATE TABLE IF NOT EXISTS parking_entry (
+    id SERIAL PRIMARY KEY,
+    plate_number VARCHAR(30) NOT NULL,
+    spot_id INTEGER NOT NULL REFERENCES parking_spot(id),
+    entry_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    exit_at TIMESTAMP,
+    amount NUMERIC(12,2) NOT NULL DEFAULT 0
+);
+
+Parking:
+        try (Connection c = Database.getConnection();
+             PreparedStatement s = c.prepareStatement("INSERT INTO parking_spot(code, vip_reserved, occupied) VALUES(?, ?, false)"))
+String sql = "INSERT INTO reservation(customer_name, user_type, plate_number, spot_id, start_at, duration_hours, status) VALUES(?, ?, ?, ?, ?, ?, ?)";
+        try (Connection c = Database.getConnection();
+             PreparedStatement s = c.prepareStatement("INSERT INTO parking_entry(plate_number, spot_id, entry_at) VALUES(?, ?, NOW())"))
+
+Projet 5:
+
+CREATE TABLE IF NOT EXISTS delivery_person (
+    id SERIAL PRIMARY KEY,
+    full_name VARCHAR(120) NOT NULL,
+    phone VARCHAR(50) NOT NULL,
+    status VARCHAR(30) NOT NULL CHECK (status IN ('DISPONIBLE', 'EN_LIVRAISON'))
+);
+
+CREATE TABLE IF NOT EXISTS delivery_order (
+    id SERIAL PRIMARY KEY,
+    client_name VARCHAR(120) NOT NULL,
+    pickup_address VARCHAR(200) NOT NULL,
+    delivery_address VARCHAR(200) NOT NULL,
+    package_weight NUMERIC(10,2) NOT NULL CHECK (package_weight >= 0),
+    package_size VARCHAR(50) NOT NULL,
+    desired_at TIMESTAMP NOT NULL,
+    distance_km NUMERIC(10,2) NOT NULL CHECK (distance_km >= 0),
+    extra_fees NUMERIC(10,2) NOT NULL DEFAULT 0,
+    status VARCHAR(30) NOT NULL CHECK (status IN ('EN_ATTENTE', 'ASSIGNEE', 'EN_COURS', 'LIVREE', 'ANNULEE')),
+    delivery_person_id INTEGER REFERENCES delivery_person(id),
+    price NUMERIC(12,2)
+);
+
+Delivery:
+        try (Connection c = Database.getConnection();
+             PreparedStatement s = c.prepareStatement("INSERT INTO delivery_person(full_name, phone, status) VALUES(?, ?, ?)"))
+	String sql = "INSERT INTO delivery_order(client_name, pickup_address, delivery_address, package_weight, package_size, desired_at, distance_km, extra_fees, status, delivery_person_id, price) " +
+                "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
